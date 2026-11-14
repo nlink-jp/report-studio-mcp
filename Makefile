@@ -20,7 +20,7 @@ NOTARY_PROFILE    ?= nlink-jp-notary
 # build machine's OS (phase 0, P0-1). Check with `vtool -show-build`.
 export MACOSX_DEPLOYMENT_TARGET := 26.0
 
-.PHONY: build build-all package verify-release verify-skill-zip test package-skill install-skill uninstall-skill clean help
+.PHONY: build build-all package verify-release verify-skill-zip test package-skill install-skill uninstall-skill clean help vuln
 
 ## build: Build binary for this Mac → ./dist/report-studio-mcp
 build:
@@ -34,10 +34,17 @@ build-all:
 	CGO_ENABLED=1 GOOS=darwin GOARCH=arm64 go build $(LDFLAGS) -o $(BIN_DIR)/$(BINARY)-darwin-arm64 .
 	@scripts/codesign-darwin.sh $(BIN_DIR)/$(BINARY)-darwin-arm64 "$(CODESIGN_IDENTITY)" "$(BINARY)"
 
+## vuln: known vulnerabilities in the modules and the standard library this
+## build uses (govulncheck). `package` depends on it, so a release cannot be
+## built past a finding. It needs the network, and its database changes under
+## an unchanged tree: a finding can appear without a commit.
+vuln:
+	govulncheck ./...
+
 ## package: <name>-v<version>-darwin-arm64.zip with the canonical binary +
 ## README + LICENSE inside; notarize it. Also builds the skill zip
 ## (package-skill): every release carries both.
-package: build-all package-skill
+package: vuln build-all package-skill
 	@cd $(BIN_DIR) && stage=_pkg; rm -rf $$stage; mkdir -p $$stage; \
 		cp "$(BINARY)-darwin-arm64" "$$stage/$(BINARY)"; \
 		cp ../README.md ../LICENSE $$stage/; \

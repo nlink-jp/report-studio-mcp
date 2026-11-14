@@ -33,6 +33,7 @@ Design: `docs/ja/report-studio-mcp-rfp.ja.md` (canonical) and
 make build    # → dist/report-studio-mcp, codesigned (never `go build` directly)
 make test     # go test ./... + tests/validate-skill.sh (the organization's skill validator)
 make package  # signed + notarized darwin-arm64 zip + package-skill → dist/report-manuscript-<version>.zip
+make vuln            # govulncheck over the build; `make package` runs it first and stops on a finding
 make verify-release  # also verify-skill-zip: refuses a release without the current skill zip
 make install-skill   # unpack the skill zip into ~/.claude/skills (SKILLS_DEST=...)
 ```
