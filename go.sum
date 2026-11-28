@@ -1,3 +1,5 @@
+github.com/nlink-jp/mcp v0.3.0 h1:BliCB8vjeLLhlkk3KlxpnUYAvqsrbcKM8Khekfz7MmI=
+github.com/nlink-jp/mcp v0.3.0/go.mod h1:zZMrI0OhABn3R2K2ISiSuo1hf2nkyJSdqrVYB/mk0M8=
 github.com/nlink-jp/mermaid-render v0.6.0 h1:P3e/8s1SgELCgCL71W0kEdPOjBu1hwa5v2CoSU/bPT4=
 github.com/nlink-jp/mermaid-render v0.6.0/go.mod h1:JsZxHRB5ynrt7L7iLhdt4Bm8WZx100otVpNrWyJBMAA=
 github.com/nlink-jp/pathguard v0.3.1 h1:jhZnqv9MgvDlPJ1is2V2l6bw61t4liDFowGsyjODhOU=

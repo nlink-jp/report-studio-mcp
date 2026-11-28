@@ -119,8 +119,8 @@ ERRORS  (code — meaning — what to do)
   line — fix the JSON as the message says.
   limit_exceeded — over a limit (details.limit, details.max; "time" when the call would
   outlast its 45 s) — split or shrink the content.
-  internal_error — the server failed unexpectedly on this input and is still running — report
-  it to the operator with the manuscript.
+  (a JSON-RPC error -32603 instead of a result) — the server failed unexpectedly on this
+  input and is still running — report it to the operator with the manuscript.
   workspace_failed — a file under work_dir could not be read or written, or the typesetter
   failed to start or to finish — check that work_dir is still there, readable and has room,
   then retry; if it repeats, tell the operator the message.

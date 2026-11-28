@@ -10,6 +10,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"slices"
 	"syscall"
@@ -99,12 +100,21 @@ func serve(stdin io.Reader, stdout, stderr io.Writer) int {
 	srv.SetInstructions(tools.Instructions)
 	tools.RegisterAll(srv, workdir.NewResolverFor(ownPlaces()...))
 
-	if err := srv.Serve(context.Background()); err != nil {
+	// SIGINT and SIGTERM cancel the server's ctx: the running call is
+	// cancelled and Serve returns within the protocol layer's shutdown grace.
+	ctx, stop := notifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	// Serve returns nil for EOF and for a signal's cancellation.
+	if err := srv.Serve(ctx); err != nil {
 		logger.Error("serve", "err", err)
 		return 1
 	}
 	return 0
 }
+
+// notifyContext is signal.NotifyContext; a test stands in for it to see
+// which signals end the server.
+var notifyContext = signal.NotifyContext
 
 // ownPlaces are this server's own directories, which a work directory may not
 // be and a manuscript may not name: its configuration, wherever it is looked

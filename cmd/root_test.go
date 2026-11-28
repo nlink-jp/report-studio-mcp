@@ -2,13 +2,19 @@ package cmd
 
 import (
 	"bytes"
-	"encoding/json"
+	"context"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
+
+	"github.com/nlink-jp/mcp"
+	"github.com/nlink-jp/mcp/client"
 
 	"github.com/nlink-jp/report-studio-mcp/internal/tools"
 )
@@ -48,43 +54,92 @@ func TestUnknownArgumentIsRefused(t *testing.T) {
 	}
 }
 
+// serveOver runs Run with no arguments — the default serve — over pipes and
+// opens it with nlink-jp/mcp's client, the way a dual-era MCP client does
+// (server-migration §6). Closing the client must end Run with 0.
+func serveOver(t *testing.T) *client.Client {
+	t.Helper()
+	inR, inW := io.Pipe()
+	outR, outW := io.Pipe()
+	done := make(chan int, 1)
+	go func() { done <- Run(nil, inR, outW, io.Discard); _ = outW.Close() }()
+	conn, err := client.NewLineConn(outR, inW, func() { _ = inW.Close() }, client.LineOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	cl, err := client.Open(ctx, conn, client.Options{Client: mcp.Implementation{Name: "test", Version: "0"}})
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = cl.Close()
+		select {
+		case code := <-done:
+			if code != 0 {
+				t.Errorf("serve exit code %d", code)
+			}
+		case <-time.After(5 * time.Second):
+			t.Error("serve did not end when stdin closed")
+		}
+		_ = outR.Close()
+	})
+	return cl
+}
+
 // TestServeListsTools drives the default serve path end-to-end over in-memory
-// stdio: initialize answers with the server identity and the instructions, and
-// tools/list includes the registered tools.
+// stdio: the server opens in the modern era with its identity and the
+// instructions, and tools/list includes the registered tools.
 func TestServeListsTools(t *testing.T) {
-	stdin := strings.NewReader(strings.Join([]string{
-		`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}`,
-		`{"jsonrpc":"2.0","method":"notifications/initialized"}`,
-		`{"jsonrpc":"2.0","id":2,"method":"tools/list"}`,
-	}, "\n") + "\n")
-
-	var stdout, stderr bytes.Buffer
-	if code := Run(nil, stdin, &stdout, &stderr); code != 0 {
-		t.Fatalf("serve exit code %d, stderr: %s", code, stderr.String())
+	cl := serveOver(t)
+	if cl.Era() != mcp.EraModern || cl.Server().Name != "report-studio-mcp" {
+		t.Errorf("era %v, server %+v", cl.Era(), cl.Server())
 	}
-
-	lines := strings.Split(strings.TrimSpace(stdout.String()), "\n")
-	if len(lines) != 2 {
-		t.Fatalf("want 2 responses, got %d: %s", len(lines), stdout.String())
+	if cl.Instructions() != tools.Instructions {
+		t.Errorf("the server does not carry tools.Instructions: %q", cl.Instructions())
 	}
-	var init struct {
-		Result struct {
-			ServerInfo   struct{ Name string } `json:"serverInfo"`
-			Instructions string                `json:"instructions"`
-		} `json:"result"`
-	}
-	if err := json.Unmarshal([]byte(lines[0]), &init); err != nil {
-		t.Fatalf("initialize response: %v", err)
-	}
-	if init.Result.ServerInfo.Name != "report-studio-mcp" {
-		t.Errorf("server name = %q", init.Result.ServerInfo.Name)
-	}
-	if init.Result.Instructions != tools.Instructions {
-		t.Errorf("initialize does not carry tools.Instructions: %q", init.Result.Instructions)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	list, err := cl.ListTools(ctx)
+	if err != nil {
+		t.Fatalf("tools/list: %v", err)
 	}
 	for _, tool := range []string{"get_usage", "render"} {
-		if !strings.Contains(lines[1], `"name":"`+tool+`"`) {
-			t.Errorf("tools/list missing %s: %s", tool, lines[1])
+		if !slices.ContainsFunc(list.Tools, func(tl client.Tool) bool { return tl.Name == tool }) {
+			t.Errorf("tools/list missing %s: %+v", tool, list.Tools)
+		}
+	}
+}
+
+// SIGINT and SIGTERM end the server through its ctx, even while stdin is
+// open (server-migration §2), and both are the ones registered. Before the
+// migration serve ran on context.Background() and no signal was handled.
+func TestASignalEndsTheServer(t *testing.T) {
+	orig := notifyContext
+	t.Cleanup(func() { notifyContext = orig })
+	var registered []os.Signal
+	notifyContext = func(parent context.Context, sigs ...os.Signal) (context.Context, context.CancelFunc) {
+		registered = sigs
+		ctx, cancel := context.WithCancel(parent)
+		go func() { time.Sleep(100 * time.Millisecond); cancel() }() // the signal arrives
+		return ctx, cancel
+	}
+	inR, inW := io.Pipe()
+	defer func() { _ = inW.Close() }()
+	done := make(chan int, 1)
+	go func() { done <- Run(nil, inR, io.Discard, io.Discard) }()
+	select {
+	case code := <-done:
+		if code != 0 {
+			t.Errorf("serve exit code %d", code)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the server did not end on the signal")
+	}
+	for _, want := range []os.Signal{os.Interrupt, syscall.SIGTERM} {
+		if !slices.Contains(registered, want) {
+			t.Errorf("%v is not among the signals that end the server: %v", want, registered)
 		}
 	}
 }

@@ -1,19 +1,25 @@
-// Package e2e drives the built binary over stdio the way an MCP client does:
-// the only test that sees the real process — descriptor isolation, the real
-// mermaid engine, the real fonts.
+// Package e2e drives the built binary over stdio the way an MCP client does,
+// opened with nlink-jp/mcp's client: the only test that sees the real process
+// — descriptor isolation, the real mermaid engine, the real fonts.
 package e2e
 
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
-	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
+
+	"github.com/nlink-jp/mcp"
+	"github.com/nlink-jp/mcp/client"
 
 	"github.com/nlink-jp/report-studio-mcp/internal/pdf"
 )
@@ -53,47 +59,54 @@ func TestServeRendersOverStdio(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = cmd.Process.Kill(); _ = cmd.Wait() }()
-	lines := bufio.NewScanner(stdout)
-	lines.Buffer(make([]byte, 1<<20), 1<<20)
 
-	send := func(id int, method string, params any) map[string]any {
-		t.Helper()
-		req, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": id, "method": method, "params": params})
-		if _, err := fmt.Fprintf(stdin, "%s\n", req); err != nil {
-			t.Fatal(err)
-		}
-		done := make(chan bool, 1)
-		var line string
-		go func() {
-			ok := lines.Scan()
-			line = lines.Text() // before the send: the reader must not see it unset
-			done <- ok
-		}()
-		select {
-		case ok := <-done:
-			if !ok {
-				t.Fatalf("no response to %s; stderr:\n%s", method, stderr.String())
+	// Every line on stdout must be JSON-RPC: native code linked in must not
+	// reach the protocol channel. The lines are checked on their way to the
+	// client.
+	pr, pw := io.Pipe()
+	var stray []string
+	var strayMu sync.Mutex
+	go func() {
+		lines := bufio.NewScanner(stdout)
+		lines.Buffer(make([]byte, 1<<20), 16<<20)
+		for lines.Scan() {
+			if !json.Valid(lines.Bytes()) {
+				strayMu.Lock()
+				stray = append(stray, lines.Text())
+				strayMu.Unlock()
+				continue
 			}
-		case <-time.After(30 * time.Second):
-			t.Fatalf("%s timed out", method)
+			_, _ = pw.Write(append(append([]byte{}, lines.Bytes()...), '\n'))
 		}
-		var resp map[string]any
-		if err := json.Unmarshal([]byte(line), &resp); err != nil {
-			t.Fatalf("stdout carried something that is not JSON-RPC: %q", line)
-		}
-		return resp
-	}
+		_ = pw.Close()
+	}()
 
-	send(1, "initialize", map[string]any{"protocolVersion": "2024-11-05", "capabilities": map[string]any{}, "clientInfo": map[string]any{"name": "e2e", "version": "1"}})
-	list := send(2, "tools/list", map[string]any{})
-	if b, _ := json.Marshal(list); !strings.Contains(string(b), `"render"`) {
-		t.Fatalf("tools/list: %s", b)
+	// The binary is opened the way a dual-era MCP client opens it, with
+	// nlink-jp/mcp's client (organization ADR-030 §6).
+	conn, err := client.NewLineConn(pr, stdin, func() { _ = cmd.Process.Kill() }, client.LineOptions{})
+	if err != nil {
+		t.Fatal(err)
 	}
-	resp := send(3, "tools/call", map[string]any{"name": "render",
-		"arguments": map[string]any{"work_dir": work, "workspace_id": "ws", "source": "r.md"}})
-	res := resp["result"].(map[string]any)
-	if res["isError"] == true {
-		t.Fatalf("render failed: %v", res)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	cl, err := client.Open(ctx, conn, client.Options{Client: mcp.Implementation{Name: "e2e", Version: "1"}})
+	if err != nil {
+		t.Fatalf("open: %v; stderr:\n%s", err, stderr.String())
+	}
+	defer func() { _ = cl.Close() }()
+	if cl.Era() != mcp.EraModern || cl.Instructions() == "" {
+		t.Errorf("era %v, instructions %q", cl.Era(), cl.Instructions())
+	}
+	list, err := cl.ListTools(ctx)
+	if err != nil || !slices.ContainsFunc(list.Tools, func(tl client.Tool) bool { return tl.Name == "render" }) {
+		t.Fatalf("tools/list: %+v, %v", list, err)
+	}
+	res, err := cl.CallTool(ctx, "render", map[string]any{"work_dir": work, "workspace_id": "ws", "source": "r.md"}, nil)
+	if err != nil {
+		t.Fatalf("render: %v; stderr:\n%s", err, stderr.String())
+	}
+	if res.IsError {
+		t.Fatalf("render failed: %s", res.Content)
 	}
 	var out struct {
 		Outputs []struct {
@@ -104,7 +117,13 @@ func TestServeRendersOverStdio(t *testing.T) {
 			Code string `json:"code"`
 		} `json:"warnings"`
 	}
-	text := res["content"].([]any)[0].(map[string]any)["text"].(string)
+	var block struct {
+		Text string `json:"text"`
+	}
+	if len(res.Content) != 1 || json.Unmarshal(res.Content[0], &block) != nil {
+		t.Fatalf("render content: %s", res.Content)
+	}
+	text := block.Text
 	if err := json.Unmarshal([]byte(text), &out); err != nil {
 		t.Fatalf("result text: %v\n%s", err, text)
 	}
@@ -125,6 +144,11 @@ func TestServeRendersOverStdio(t *testing.T) {
 			t.Errorf("PDF lacks %q", want)
 		}
 	}
+	strayMu.Lock()
+	if len(stray) != 0 {
+		t.Errorf("stdout carried something that is not JSON-RPC: %q", stray)
+	}
+	strayMu.Unlock()
 	if os.Getenv("REPORT_STUDIO_E2E_PDF") != "" {
 		_ = os.WriteFile(os.Getenv("REPORT_STUDIO_E2E_PDF"), data, 0o644)
 	}
