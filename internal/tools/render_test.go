@@ -161,6 +161,33 @@ func TestACancelledRenderWritesNothing(t *testing.T) {
 	}
 }
 
+// A render cancelled part-way — after the PDF is made, while the .docx is —
+// writes nothing either: not a new PDF beside an old .docx (server-migration
+// §5 asks for a cancellation at every stage, not only the first).
+func TestARenderCancelledPartWayWritesNothing(t *testing.T) {
+	for _, stage := range []string{"pdf", "docx"} {
+		t.Run("after "+stage, func(t *testing.T) {
+			dir := workDir(t)
+			put(t, dir, "report/report.md", []byte(manuscript))
+			put(t, dir, "img/a.png", smallPNG(t))
+			raw, _ := json.Marshal(map[string]any{"work_dir": dir, "workspace_id": "ws", "source": "report/report.md"})
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			r := renderer{resolver: workdir.NewResolverFor(), afterFormat: func(f string) {
+				if f == stage {
+					cancel()
+				}
+			}}
+			if out, err := r.render(ctx, raw); !errors.Is(err, context.Canceled) {
+				t.Fatalf("render = %v, %v; want the cancellation", out, err)
+			}
+			if _, err := os.Stat(filepath.Join(dir, "ws", "out")); !errors.Is(err, os.ErrNotExist) {
+				t.Errorf("a render cancelled after %s left output behind: %v", stage, err)
+			}
+		})
+	}
+}
+
 func TestRenderErrors(t *testing.T) {
 	dir := workDir(t)
 	put(t, dir, "r.md", []byte("# x\n"))

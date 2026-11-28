@@ -79,6 +79,9 @@ type renderer struct {
 	// configPaths is where config.toml is looked for (config.Paths in the
 	// server; a test's own file in tests).
 	configPaths []string
+	// afterFormat, when set, runs after each output is produced: a test
+	// cancels there to cancel a render part-way.
+	afterFormat func(format string)
 }
 
 func decodeArgs(raw json.RawMessage, v any) error {
@@ -230,6 +233,14 @@ func (r renderer) render(ctx context.Context, raw json.RawMessage) (any, error) 
 
 	out := renderResult{WorkDir: dir, Pages: len(res.Pages)}
 	warns := append(res.Warnings, extra...)
+	// Every output is produced before any is written, so a call cancelled
+	// part-way — while the .docx is made, say — writes nothing rather than a
+	// new PDF beside an old .docx (server-migration §5).
+	type made struct {
+		format string
+		data   []byte
+	}
+	var outputs []made
 	for _, f := range formats {
 		var data []byte
 		switch f {
@@ -245,17 +256,23 @@ func (r renderer) render(ctx context.Context, raw json.RawMessage) (any, error) 
 		if err != nil {
 			return nil, stopError(err)
 		}
-		// Nothing is written for a call that was cancelled while it was
-		// being typeset: the caller is no longer waiting for the file.
-		if err := ctx.Err(); err != nil {
-			return nil, err
+		outputs = append(outputs, made{f, data})
+		if r.afterFormat != nil {
+			r.afterFormat(f)
 		}
-		rel := outputPath(a.WorkspaceID, a.Source, f)
-		abs, err := d.WriteFile(rel, data)
+	}
+	// Nothing is written for a call that was cancelled while it was being
+	// typeset: the caller is no longer waiting for the files.
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	for _, o := range outputs {
+		rel := outputPath(a.WorkspaceID, a.Source, o.format)
+		abs, err := d.WriteFile(rel, o.data)
 		if err != nil {
 			return nil, err
 		}
-		out.Outputs = append(out.Outputs, output{Format: f, Path: rel, AbsPath: abs, Bytes: len(data)})
+		out.Outputs = append(out.Outputs, output{Format: o.format, Path: rel, AbsPath: abs, Bytes: len(o.data)})
 	}
 	out.WarningsTotal = len(warns)
 	out.Warnings = []warning{}
