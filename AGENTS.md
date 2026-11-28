@@ -104,8 +104,9 @@ thin layer over nlink-jp/mcp (ADR-0001): the protocol, both eras, is the
 module's. Tests open the server with the module's `client`; a panic in a call
 is the module's -32603 (the layer's own recovery and `internal_error` went).
 SIGINT and SIGTERM cancel the server's ctx, and a cancelled `render` writes
-nothing — typesetting itself does not look at ctx and runs to its own 45 s
-budget.
+nothing: every output is produced before any is written, and the ctx is
+checked before typesetting and before the writes — typesetting itself does
+not look at ctx and runs to its own 45 s budget.
 
 When a sibling fixes one of these packages, port the fix here too.
 
