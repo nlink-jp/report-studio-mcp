@@ -142,6 +142,25 @@ func TestRenderWritesAReadablePDF(t *testing.T) {
 	}
 }
 
+// A cancelled call writes no output (server-migration §5): before the
+// module, a call was never cancelled; now notifications/cancelled reaches
+// the handler's ctx, and the caller is no longer waiting for the file.
+func TestACancelledRenderWritesNothing(t *testing.T) {
+	dir := workDir(t)
+	put(t, dir, "report/report.md", []byte(manuscript))
+	put(t, dir, "img/a.png", smallPNG(t))
+	raw, _ := json.Marshal(map[string]any{"work_dir": dir, "workspace_id": "ws", "source": "report/report.md"})
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	r := renderer{resolver: workdir.NewResolverFor()}
+	if out, err := r.render(ctx, raw); !errors.Is(err, context.Canceled) {
+		t.Fatalf("render = %v, %v; want the cancellation", out, err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "ws", "out")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("a cancelled render left output behind: %v", err)
+	}
+}
+
 func TestRenderErrors(t *testing.T) {
 	dir := workDir(t)
 	put(t, dir, "r.md", []byte("# x\n"))

@@ -195,6 +195,11 @@ func (r renderer) render(ctx context.Context, raw json.RawMessage) (any, error) 
 		logo = &pic
 	}
 
+	// A cancelled call stops before the typesetting, which does not look at
+	// ctx and is bounded only by renderTimeBudget (server-migration §5).
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	ctdoc, err := pdf.NewDoc(nil)
 	if err != nil {
 		return nil, toolerr.Newf(toolerr.CodeWorkspaceFailed, "cannot start typesetting: %v", err)
@@ -239,6 +244,11 @@ func (r renderer) render(ctx context.Context, raw json.RawMessage) (any, error) 
 		}
 		if err != nil {
 			return nil, stopError(err)
+		}
+		// Nothing is written for a call that was cancelled while it was
+		// being typeset: the caller is no longer waiting for the file.
+		if err := ctx.Err(); err != nil {
+			return nil, err
 		}
 		rel := outputPath(a.WorkspaceID, a.Source, f)
 		abs, err := d.WriteFile(rel, data)
