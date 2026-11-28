@@ -7,10 +7,11 @@ is the RFP in `docs/ja/report-studio-mcp-rfp.ja.md` (canonical) and
 ## Non-negotiable project rules
 
 1. **No third-party dependencies.** `go.mod` may require only modules of the
-   nlink-jp organization (today `nlink-jp/pathguard`; `nlink-jp/mermaid-render`
+   nlink-jp organization (today `nlink-jp/pathguard`, `nlink-jp/toml` and
+   `nlink-jp/mcp` — the MCP protocol, ADR-0001; `nlink-jp/mermaid-render`
    when diagrams land, carrying its own declared exception for
-   `golang.org/x/image` and `golang.org/x/text`). The Markdown, TOML and .docx
-   code is written here. If a need seems to require any other dependency,
+   `golang.org/x/image` and `golang.org/x/text`). The Markdown and .docx code is
+   written here; the config file is read by nlink-jp/toml. If a need seems to require any other dependency,
    stop and discuss instead of adding it (org ADR-024).
 2. **No browser, no network.** Typesetting is macOS Core Text and Core
    Graphics through cgo. Nothing is fetched at runtime; images come only from

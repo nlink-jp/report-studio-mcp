@@ -179,7 +179,13 @@ with its table.
 ## Requirements
 
 macOS 26 or later on Apple Silicon. No third-party dependencies beyond the
-nlink-jp modules named above.
+nlink-jp modules named above and [nlink-jp/mcp](https://github.com/nlink-jp/mcp),
+through which the server speaks both eras of the MCP protocol: the 2026-07-28
+revision (clients that probe with `server/discover`) and the earlier
+`initialize` handshake (2025-11-25, 2025-06-18, 2024-11-05). A render the
+client cancels writes nothing. Requests piped in are all answered before the
+server exits at end of input.
+([ADR-0001](docs/en/adr/0001-mcp-through-nlink-jp-mcp.md))
 
 ## Build
 

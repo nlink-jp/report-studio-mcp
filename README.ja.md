@@ -146,7 +146,7 @@ logo = "~/Pictures/logo.png"
 
 ## 動作環境
 
-Apple Silicon の macOS 26 以降。上に挙げた nlink-jp のモジュールのほかに外部の依存はありません。
+Apple Silicon の macOS 26 以降。上に挙げた nlink-jp のモジュールと [nlink-jp/mcp](https://github.com/nlink-jp/mcp) のほかに外部の依存はありません。MCP は nlink-jp/mcp を通して新旧両方の時代を話します。2026-07-28 版（`server/discover` で探るクライアント）と、それより前の `initialize` の握手（2025-11-25・2025-06-18・2024-11-05）です。クライアントが取り消した描画は、何も書きません。パイプで流し込んだ要求には、入力の終わりで終了する前にすべて答えます。（[ADR-0001](docs/ja/adr/0001-mcp-through-nlink-jp-mcp.ja.md)）
 
 ## ビルド
 

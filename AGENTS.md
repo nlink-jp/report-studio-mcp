@@ -5,10 +5,11 @@
 MCP server (Go, macOS/Apple Silicon only) that turns a Markdown report
 manuscript into a typeset PDF and an editable Word document (.docx) in the
 caller's work directory. PDF typesetting uses macOS Core Text and Core
-Graphics through cgo; the Markdown parser, TOML reader and .docx writer are
-written here. Dependencies are nlink-jp modules only (pathguard,
-mermaid-render, toml; mermaid-render carries its declared golang.org/x/image
-and x/text exception). Callers: gem-agent and lagent.
+Graphics through cgo; the Markdown parser and .docx writer are written here
+(the config file is read by nlink-jp/toml). Dependencies are nlink-jp
+modules only (pathguard, mermaid-render, toml, mcp; mermaid-render carries
+its declared golang.org/x/image and x/text exception). Callers: gem-agent
+and lagent.
 
 **Current stage: released (the version is in `git tag` and the CHANGELOG) —
 darwin/arm64, Homebrew formula in nlink-jp/tap.** Open follow-ups live as
@@ -51,9 +52,9 @@ line tools.
 ```
 main.go                  calls cmd.Execute()
 cmd/root.go              stdlib argument handling: serve (default), version, --version
-internal/jsonrpc         JSON-RPC 2.0 types and codes
-internal/transport       stdio transport (newline-delimited JSON)
-internal/mcpserver       MCP routing, tool registration, initialize, request _meta
+internal/transport       holds stdin/stdout (framing is nlink-jp/mcp's)
+internal/mcpserver       thin layer over nlink-jp/mcp's server.ToolServer (both MCP eras; ADR-0001):
+                         tool registration, instructions, request _meta, RawResult
 internal/toolerr         structured tool errors {code, message, details}
 internal/workdir         work_dir resolution and refusals (adapter over pathguard)
 internal/chart           ```chart JSON → strict validation → figure (shapes + text in points, output-independent);
@@ -97,6 +98,14 @@ each package among the siblings, compared per package with
 | `mcpserver` | 2026-09-22 | import path; server name in tests; ADR reference now org ADR-021 |
 | `toolerr` | 2026-09-22 | browser-specific codes removed; tests rewritten to the remaining codes |
 | `workdir` | 2026-09-22 | comments; the protected-place test uses the server's own config directory |
+
+On 2026-11-28 `jsonrpc` was removed and `mcpserver` and `transport` became a
+thin layer over nlink-jp/mcp (ADR-0001): the protocol, both eras, is the
+module's. Tests open the server with the module's `client`; a panic in a call
+is the module's -32603 (the layer's own recovery and `internal_error` went).
+SIGINT and SIGTERM cancel the server's ctx, and a cancelled `render` writes
+nothing — typesetting itself does not look at ctx and runs to its own 45 s
+budget.
 
 When a sibling fixes one of these packages, port the fix here too.
 
