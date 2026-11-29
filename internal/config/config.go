@@ -74,7 +74,8 @@ func Paths() []string {
 	if x := os.Getenv("XDG_CONFIG_HOME"); filepath.IsAbs(x) {
 		out = append(out, filepath.Join(x, "report-studio-mcp", "config.toml"))
 	}
-	if home, err := os.UserHomeDir(); err == nil {
+	// A relative home would put the file wherever the server was started.
+	if home, err := os.UserHomeDir(); err == nil && filepath.IsAbs(home) {
 		out = append(out,
 			filepath.Join(home, ".config", "report-studio-mcp", "config.toml"),
 			filepath.Join(home, "Library", "Application Support", "report-studio-mcp", "config.toml"))

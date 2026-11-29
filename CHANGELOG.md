@@ -39,8 +39,9 @@ All notable changes to this project are documented here. The format follows
   not be encoded as a JSON-RPC error. Both are `internal_error`.
 - With no home directory, the server protected none of its own
   configuration directories, so `$XDG_CONFIG_HOME/report-studio-mcp` could be
-  the work directory and its `config.toml` rendered as a manuscript. It is
-  protected on its own.
+  the work directory and its `config.toml` rendered as a manuscript. The
+  protected directories are now taken from the configuration paths
+  themselves, and a relative `HOME` is no longer read from.
 - The stdout isolation did not hold the fork lock between duplicating stdout
   and marking it close-on-exec, so an exec at that moment could hand the MCP
   stream to a child. `serve.GuardStdout` does both under the lock.

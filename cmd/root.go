@@ -19,6 +19,7 @@ import (
 	"github.com/nlink-jp/pathguard"
 	pgwd "github.com/nlink-jp/pathguard/workdir"
 
+	"github.com/nlink-jp/report-studio-mcp/internal/config"
 	"github.com/nlink-jp/report-studio-mcp/internal/tools"
 )
 
@@ -120,23 +121,13 @@ func newServer(logger *slog.Logger) (*mcptool.Server, error) {
 const workDirRequiredHint = "Results come back as paths, and a path you cannot open is worth nothing."
 
 // ownPlaces are this server's own directories, which a work directory may not
-// be and a manuscript may not name: its configuration, wherever it is looked
-// up.
+// be and a manuscript may not name: the directory of every config.toml
+// config.Paths reads — taken from that one list, so what is read and what is
+// protected cannot drift apart.
 func ownPlaces() []pathguard.Place {
-	// Each place stands on its own: with no home directory, the XDG one is
-	// still where config.Paths reads, and still protected.
-	var dirs []string
-	if home, err := os.UserHomeDir(); err == nil && filepath.IsAbs(home) {
-		dirs = append(dirs,
-			filepath.Join(home, ".config", "report-studio-mcp"),
-			filepath.Join(home, "Library", "Application Support", "report-studio-mcp"))
-	}
-	if x := os.Getenv("XDG_CONFIG_HOME"); filepath.IsAbs(x) {
-		dirs = append(dirs, filepath.Join(x, "report-studio-mcp"))
-	}
 	var out []pathguard.Place
-	for _, d := range dirs {
-		out = append(out, pathguard.Place{Path: d, Kind: pathguard.Protected, Reason: "server_config",
+	for _, p := range config.Paths() {
+		out = append(out, pathguard.Place{Path: filepath.Dir(p), Kind: pathguard.Protected, Reason: "server_config",
 			Why: "it is report-studio-mcp's own configuration directory"})
 	}
 	return out

@@ -14,6 +14,8 @@ import (
 	"github.com/nlink-jp/mcptool"
 	"github.com/nlink-jp/mcptool/workdir"
 	pgwd "github.com/nlink-jp/pathguard/workdir"
+
+	"github.com/nlink-jp/report-studio-mcp/internal/config"
 )
 
 // One render at a time, and calls sent side by side wait rather than being
@@ -95,6 +97,31 @@ func TestTheServerRefusesItsOwnConfigDirectory(t *testing.T) {
 		var te *mcptool.Error
 		if !errors.As(err, &te) || te.Code != "work_dir_denied" {
 			t.Errorf("HOME=%q: the config directory as work_dir: %v", home, err)
+		}
+	}
+}
+
+// What is protected is what is read: every directory config.Paths reads a
+// config.toml from is one of ownPlaces, whatever HOME and XDG_CONFIG_HOME are.
+func TestOwnPlacesAreTheConfigDirectories(t *testing.T) {
+	for _, env := range [][2]string{{t.TempDir(), ""}, {"", t.TempDir()}, {"relative/home", t.TempDir()}, {t.TempDir(), "relative/xdg"}} {
+		t.Setenv("HOME", env[0])
+		t.Setenv("XDG_CONFIG_HOME", env[1])
+		places := map[string]bool{}
+		for _, p := range ownPlaces() {
+			places[p.Path] = true
+		}
+		paths := config.Paths()
+		for _, p := range paths {
+			if !places[filepath.Dir(p)] {
+				t.Errorf("HOME=%q XDG=%q: config.toml is read from %s, which is not protected", env[0], env[1], filepath.Dir(p))
+			}
+			if !filepath.IsAbs(p) {
+				t.Errorf("HOME=%q XDG=%q: config.toml read from the relative %s", env[0], env[1], p)
+			}
+		}
+		if len(places) != len(paths) {
+			t.Errorf("HOME=%q XDG=%q: %d places for %d config paths", env[0], env[1], len(places), len(paths))
 		}
 	}
 }

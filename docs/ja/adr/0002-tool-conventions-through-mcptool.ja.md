@@ -84,7 +84,7 @@ mcptool の移行の方針（`docs/ja/migration.ja.md`、v0.1.6 まで）に従�
 - `get_usage` は引数を読まず、未知の名前を受け入れていた。`AddNoArgs` で mcptool が断る。
 - 空白だけの `source` が空の検査を通り、`file_not_found` として断られていた。空と同じく `invalid_arguments` で断る。
 - コードを持たない誤りが平文で、書き出せない結果が JSON-RPC の誤りで返っていた。`internal_error` にした。
-- ホームディレクトリが分からないとき、`ownPlaces` は場所を 1 つも返さなかった。そのため、`config.Paths` がなお設定を読む `$XDG_CONFIG_HOME/report-studio-mcp` が守られず、作業ディレクトリにでき、`config.toml` を原稿として組めた。場所はそれぞれ別に足すようにし、サーバのリゾルバが設定のディレクトリを断ることを試験で押さえる（この移行の検証で見つかった。移行の前からあった）。
+- ホームディレクトリが分からないとき、`ownPlaces` は場所を 1 つも返さなかった。そのため、`config.Paths` がなお設定を読む `$XDG_CONFIG_HOME/report-studio-mcp` が守られず、作業ディレクトリにでき、`config.toml` を原稿として組めた。守る場所は `config.Paths` そのものから作るようにし、読む場所と守る場所が食い違わないようにした。相対パスの home（起動した場所によって読む先が変わる）は、もう読まない。どの HOME・XDG_CONFIG_HOME でも守る場所が読む場所と一致すること、サーバのリゾルバが設定のディレクトリを断ることを試験で押さえる（この移行の検証で見つかった。移行の前からあった）。
 - `isolateStdout` は、stdout を複製してから close-on-exec を付けるまでの間、fork の錠を持っていなかった。同時に走る exec が、その間に MCP の流れを子へ渡しうる。`serve.GuardStdout` は錠を持ってこの 2 つを行う。
 
 ## Consequences
