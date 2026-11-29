@@ -123,13 +123,13 @@ const workDirRequiredHint = "Results come back as paths, and a path you cannot o
 // be and a manuscript may not name: its configuration, wherever it is looked
 // up.
 func ownPlaces() []pathguard.Place {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return nil
-	}
-	dirs := []string{
-		filepath.Join(home, ".config", "report-studio-mcp"),
-		filepath.Join(home, "Library", "Application Support", "report-studio-mcp"),
+	// Each place stands on its own: with no home directory, the XDG one is
+	// still where config.Paths reads, and still protected.
+	var dirs []string
+	if home, err := os.UserHomeDir(); err == nil && filepath.IsAbs(home) {
+		dirs = append(dirs,
+			filepath.Join(home, ".config", "report-studio-mcp"),
+			filepath.Join(home, "Library", "Application Support", "report-studio-mcp"))
 	}
 	if x := os.Getenv("XDG_CONFIG_HOME"); filepath.IsAbs(x) {
 		dirs = append(dirs, filepath.Join(x, "report-studio-mcp"))

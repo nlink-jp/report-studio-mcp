@@ -6,8 +6,14 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/nlink-jp/mcptool"
+	"github.com/nlink-jp/mcptool/workdir"
+	pgwd "github.com/nlink-jp/pathguard/workdir"
 )
 
 // One render at a time, and calls sent side by side wait rather than being
@@ -69,5 +75,26 @@ func TestTheServerLogsToStderr(t *testing.T) {
 	}
 	if stdout.Len() != 0 {
 		t.Errorf("stdout carries %q; MCP owns stdout", stdout.String())
+	}
+}
+
+// The server's resolver refuses its own configuration directory as a work
+// directory — under the home directory, and under XDG_CONFIG_HOME even when
+// there is no home directory.
+func TestTheServerRefusesItsOwnConfigDirectory(t *testing.T) {
+	for _, home := range []string{t.TempDir(), ""} {
+		xdg := t.TempDir()
+		t.Setenv("HOME", home)
+		t.Setenv("XDG_CONFIG_HOME", xdg)
+		own := filepath.Join(xdg, "report-studio-mcp")
+		if err := os.MkdirAll(own, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		r := workdir.New(pgwd.Options{Protected: ownPlaces(), RequiredHint: workDirRequiredHint})
+		_, err := r.Validate(own)
+		var te *mcptool.Error
+		if !errors.As(err, &te) || te.Code != "work_dir_denied" {
+			t.Errorf("HOME=%q: the config directory as work_dir: %v", home, err)
+		}
 	}
 }
