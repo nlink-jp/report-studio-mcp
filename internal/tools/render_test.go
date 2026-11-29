@@ -17,9 +17,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/nlink-jp/mcptool"
+	"github.com/nlink-jp/mcptool/tooltest"
+	"github.com/nlink-jp/mcptool/workdir"
+	pgwd "github.com/nlink-jp/pathguard/workdir"
+
 	"github.com/nlink-jp/report-studio-mcp/internal/pdf"
-	"github.com/nlink-jp/report-studio-mcp/internal/toolerr"
-	"github.com/nlink-jp/report-studio-mcp/internal/workdir"
 )
 
 const manuscript = `---
@@ -82,19 +85,55 @@ func smallPNG(t *testing.T) []byte {
 	return b.Bytes()
 }
 
+// testResolver is the production resolver with no places of its own.
+func testResolver() workdir.Resolver {
+	return workdir.New(pgwd.Options{RequiredHint: "Results come back as paths, and a path you cannot open is worth nothing."})
+}
+
+// call renders through a served render tool, so the arguments are read the
+// way a client's are (mcptool; ADR-0002) and the result is what goes out.
 func call(t *testing.T, args map[string]any, config ...string) (renderResult, error) {
 	t.Helper()
 	raw, _ := json.Marshal(args)
-	r := renderer{resolver: workdir.NewResolverFor(), configPaths: config}
-	out, err := r.render(context.Background(), raw)
-	if err != nil {
-		return renderResult{}, err
+	r := renderer{resolver: testResolver(), configPaths: config}
+	cl := tooltest.Open(t, func(t testing.TB) *mcptool.Server {
+		ms, err := mcptool.New(mcptool.Info{Name: "report-studio-mcp", Version: "test"}, mcptool.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := mcptool.Add(ms, mcptool.Tool{Name: "render", Description: "render", InputSchema: json.RawMessage(renderSchema)}, r.render); err != nil {
+			t.Fatal(err)
+		}
+		return ms
+	})
+	res := tooltest.Call(t, cl, "render", string(raw))
+	if te, ok := tooltest.ToolError(res); ok {
+		return renderResult{}, te
 	}
-	return out.(renderResult), nil
+	var b struct{ Text string }
+	if err := json.Unmarshal(res.Content[0], &b); err != nil {
+		t.Fatal(err)
+	}
+	var out renderResult
+	if err := json.Unmarshal([]byte(b.Text), &out); err != nil {
+		t.Fatalf("result %s: %v", b.Text, err)
+	}
+	return out, nil
+}
+
+// direct decodes args into renderArgs, for a test that calls render itself.
+func direct(t *testing.T, args map[string]any) renderArgs {
+	t.Helper()
+	raw, _ := json.Marshal(args)
+	var a renderArgs
+	if err := json.Unmarshal(raw, &a); err != nil {
+		t.Fatal(err)
+	}
+	return a
 }
 
 func codeOf(err error) string {
-	var te *toolerr.Error
+	var te *mcptool.Error
 	if errors.As(err, &te) {
 		return te.Code
 	}
@@ -149,10 +188,10 @@ func TestACancelledRenderWritesNothing(t *testing.T) {
 	dir := workDir(t)
 	put(t, dir, "report/report.md", []byte(manuscript))
 	put(t, dir, "img/a.png", smallPNG(t))
-	raw, _ := json.Marshal(map[string]any{"work_dir": dir, "workspace_id": "ws", "source": "report/report.md"})
+	raw := direct(t, map[string]any{"work_dir": dir, "workspace_id": "ws", "source": "report/report.md"})
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	r := renderer{resolver: workdir.NewResolverFor()}
+	r := renderer{resolver: testResolver()}
 	if out, err := r.render(ctx, raw); !errors.Is(err, context.Canceled) {
 		t.Fatalf("render = %v, %v; want the cancellation", out, err)
 	}
@@ -170,10 +209,10 @@ func TestARenderCancelledPartWayWritesNothing(t *testing.T) {
 			dir := workDir(t)
 			put(t, dir, "report/report.md", []byte(manuscript))
 			put(t, dir, "img/a.png", smallPNG(t))
-			raw, _ := json.Marshal(map[string]any{"work_dir": dir, "workspace_id": "ws", "source": "report/report.md"})
+			raw := direct(t, map[string]any{"work_dir": dir, "workspace_id": "ws", "source": "report/report.md"})
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
-			r := renderer{resolver: workdir.NewResolverFor(), afterFormat: func(f string) {
+			r := renderer{resolver: testResolver(), afterFormat: func(f string) {
 				if f == stage {
 					cancel()
 				}
@@ -206,7 +245,11 @@ func TestRenderErrors(t *testing.T) {
 	}{
 		"no work_dir":     {map[string]any{"workspace_id": "ws", "source": "r.md"}, "work_dir_required"},
 		"bad workspace":   {base("workspace_id", "../x"), "invalid_arguments"},
-		"no source":       {base("source", ""), "missing_argument"},
+		"no source":       {map[string]any{"work_dir": dir, "workspace_id": "ws"}, "missing_argument"},
+		"empty source":    {base("source", ""), "invalid_arguments"},
+		"blank source":    {base("source", "  "), "invalid_arguments"},
+		"null source":     {base("source", nil), "missing_argument"},
+		"source case":     {map[string]any{"work_dir": dir, "workspace_id": "ws", "Source": "r.md"}, "invalid_arguments"},
 		"missing source":  {base("source", "nope.md"), "file_not_found"},
 		"source outside":  {base("source", "../etc/hosts"), "path_not_allowed"},
 		"unknown format":  {base("formats", []string{"html"}), "invalid_arguments"},
@@ -222,8 +265,8 @@ func TestRenderErrors(t *testing.T) {
 	}
 	// A chart error without a position names the block's opening fence.
 	_, err := call(t, base("source", "chart.md"))
-	var te *toolerr.Error
-	if errors.As(err, &te) && te.Details["line"] != 3 {
+	var te *mcptool.Error
+	if errors.As(err, &te) && fmt.Sprint(te.Details["line"]) != "3" {
 		t.Errorf("chart error details %v, want line 3", te.Details)
 	}
 }
@@ -335,7 +378,7 @@ func TestProfilesFromTheConfiguration(t *testing.T) {
 	}
 	// Built-ins are always there; an unknown name lists what is.
 	_, err = call(t, map[string]any{"work_dir": dir, "workspace_id": "ws", "source": "r.md", "profile": "nope"}, cfg)
-	var te *toolerr.Error
+	var te *mcptool.Error
 	if !errors.As(err, &te) || te.Code != "profile_unknown" || !strings.Contains(fmt.Sprint(te.Details["available"]), "customer") {
 		t.Errorf("unknown profile: %v", err)
 	}

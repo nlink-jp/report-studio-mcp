@@ -31,6 +31,8 @@ import (
 	"syscall"
 	"unsafe"
 
+	"github.com/nlink-jp/mcptool"
+
 	"github.com/nlink-jp/report-studio-mcp/internal/toolerr"
 )
 
@@ -57,18 +59,18 @@ type Dir struct {
 func Open(dir string, judge Judge, maxOutput int64) (*Dir, error) {
 	r, err := os.OpenRoot(dir)
 	if err != nil {
-		return nil, toolerr.Newf(toolerr.CodeWorkspaceFailed, "cannot open the work directory: %v", err)
+		return nil, mcptool.Errorf(toolerr.CodeWorkspaceFailed, "cannot open the work directory: %v", err)
 	}
 	f, err := r.Open(".")
 	if err != nil {
 		_ = r.Close()
-		return nil, toolerr.Newf(toolerr.CodeWorkspaceFailed, "cannot open the work directory: %v", err)
+		return nil, mcptool.Errorf(toolerr.CodeWorkspaceFailed, "cannot open the work directory: %v", err)
 	}
 	kpath, err := descriptorPath(f)
 	_ = f.Close()
 	if err != nil {
 		_ = r.Close()
-		return nil, toolerr.Newf(toolerr.CodeWorkspaceFailed, "cannot name the work directory: %v", err)
+		return nil, mcptool.Errorf(toolerr.CodeWorkspaceFailed, "cannot name the work directory: %v", err)
 	}
 	return &Dir{root: r, path: kpath, judge: judge, maxOut: maxOutput}, nil
 }
@@ -99,7 +101,7 @@ func (d *Dir) ReadFile(rel string, max int64) ([]byte, error) {
 	defer f.Close()
 	st, err := f.Stat()
 	if err != nil {
-		return nil, toolerr.Newf(toolerr.CodeWorkspaceFailed, "cannot stat %s: %v", rel, err)
+		return nil, mcptool.Errorf(toolerr.CodeWorkspaceFailed, "cannot stat %s: %v", rel, err)
 	}
 	if !st.Mode().IsRegular() {
 		return nil, refused(rel, "not_regular_file", "it is not a regular file")
@@ -114,7 +116,7 @@ func (d *Dir) ReadFile(rel string, max int64) ([]byte, error) {
 	// the stat, which a file growing after it would outrun.
 	b, err := io.ReadAll(io.LimitReader(f, max+1))
 	if err != nil {
-		return nil, toolerr.Newf(toolerr.CodeWorkspaceFailed, "cannot read %s: %v", rel, err)
+		return nil, mcptool.Errorf(toolerr.CodeWorkspaceFailed, "cannot read %s: %v", rel, err)
 	}
 	if int64(len(b)) > max {
 		return nil, tooLarge(rel, int64(len(b)), max)
@@ -131,7 +133,7 @@ func (d *Dir) WriteFile(rel string, data []byte) (string, error) {
 		return "", err
 	}
 	if d.written+int64(len(data)) > d.maxOut {
-		return "", toolerr.Newf(toolerr.CodeLimitExceeded, "the output would exceed %d bytes", d.maxOut).
+		return "", mcptool.Errorf(toolerr.CodeLimitExceeded, "the output would exceed %d bytes", d.maxOut).
 			WithDetails(map[string]any{"limit": "output_bytes", "max": d.maxOut, "size": d.written + int64(len(data))})
 	}
 	dir := filepath.Dir(rel)
@@ -164,7 +166,7 @@ func (d *Dir) WriteFile(rel string, data []byte) (string, error) {
 	kpath, err := descriptorPath(f)
 	if err != nil {
 		_ = f.Close()
-		return "", toolerr.Newf(toolerr.CodeWorkspaceFailed, "cannot name %s: %v", rel, err)
+		return "", mcptool.Errorf(toolerr.CodeWorkspaceFailed, "cannot name %s: %v", rel, err)
 	}
 	// Judge the final name in the directory the kernel actually holds.
 	if err := d.plainDirs(rel, dir); err != nil {
@@ -178,17 +180,17 @@ func (d *Dir) WriteFile(rel string, data []byte) (string, error) {
 	}
 	if _, err := f.Write(data); err != nil {
 		_ = f.Close()
-		return "", toolerr.Newf(toolerr.CodeWorkspaceFailed, "cannot write %s: %v", rel, err)
+		return "", mcptool.Errorf(toolerr.CodeWorkspaceFailed, "cannot write %s: %v", rel, err)
 	}
 	if err := f.Sync(); err != nil {
 		_ = f.Close()
-		return "", toolerr.Newf(toolerr.CodeWorkspaceFailed, "cannot write %s: %v", rel, err)
+		return "", mcptool.Errorf(toolerr.CodeWorkspaceFailed, "cannot write %s: %v", rel, err)
 	}
 	if err := f.Close(); err != nil {
-		return "", toolerr.Newf(toolerr.CodeWorkspaceFailed, "cannot write %s: %v", rel, err)
+		return "", mcptool.Errorf(toolerr.CodeWorkspaceFailed, "cannot write %s: %v", rel, err)
 	}
 	if err := d.root.Rename(tmp, rel); err != nil {
-		return "", toolerr.Newf(toolerr.CodeWorkspaceFailed, "cannot place %s: %v", rel, err)
+		return "", mcptool.Errorf(toolerr.CodeWorkspaceFailed, "cannot place %s: %v", rel, err)
 	}
 	placed = true
 	d.written += int64(len(data))
@@ -199,7 +201,7 @@ func (d *Dir) WriteFile(rel string, data []byte) (string, error) {
 func (d *Dir) judgeOpen(f *os.File, rel string, verdict func(raw, resolved string) (string, string)) error {
 	kpath, err := descriptorPath(f)
 	if err != nil {
-		return toolerr.Newf(toolerr.CodeWorkspaceFailed, "cannot name %s: %v", rel, err)
+		return mcptool.Errorf(toolerr.CodeWorkspaceFailed, "cannot name %s: %v", rel, err)
 	}
 	if reason, why := verdict(rel, kpath); reason != "" {
 		return refused(rel, reason, why)
@@ -225,21 +227,21 @@ func local(rel string) (string, error) {
 func openErr(rel string, err error) error {
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		return toolerr.Newf(toolerr.CodeFileNotFound, "%s does not exist in the work directory", rel)
+		return mcptool.Errorf(toolerr.CodeFileNotFound, "%s does not exist in the work directory", rel)
 	case strings.Contains(err.Error(), "escapes from parent"):
 		return refused(rel, "outside_work_dir", "it resolves to a place outside the work directory")
 	default:
-		return toolerr.Newf(toolerr.CodeWorkspaceFailed, "cannot open %s: %v", rel, err)
+		return mcptool.Errorf(toolerr.CodeWorkspaceFailed, "cannot open %s: %v", rel, err)
 	}
 }
 
 func refused(rel, reason, why string) error {
-	return toolerr.Newf(toolerr.CodePathNotAllowed, "%s is refused: %s", rel, why).
+	return mcptool.Errorf(toolerr.CodePathNotAllowed, "%s is refused: %s", rel, why).
 		WithDetails(map[string]any{"reason": reason, "path": rel})
 }
 
 func tooLarge(rel string, size, max int64) error {
-	return toolerr.Newf(toolerr.CodeLimitExceeded, "%s is %d bytes, over the limit of %d", rel, size, max).
+	return mcptool.Errorf(toolerr.CodeLimitExceeded, "%s is %d bytes, over the limit of %d", rel, size, max).
 		WithDetails(map[string]any{"limit": "file_bytes", "max": max, "size": size, "path": rel})
 }
 

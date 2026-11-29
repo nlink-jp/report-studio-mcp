@@ -146,7 +146,9 @@ logo = "~/Pictures/logo.png"
 
 ## 動作環境
 
-Apple Silicon の macOS 26 以降。上に挙げた nlink-jp のモジュールと [nlink-jp/mcp](https://github.com/nlink-jp/mcp) のほかに外部の依存はありません。MCP は nlink-jp/mcp を通して新旧両方の時代を話します。2026-07-28 版（`server/discover` で探るクライアント）と、それより前の `initialize` の握手（2025-11-25・2025-06-18・2024-11-05）です。クライアントが取り消した描画は、何も書きません。パイプで流し込んだ要求には、入力の終わりで終了する前にすべて答えます。（[ADR-0001](docs/ja/adr/0001-mcp-through-nlink-jp-mcp.ja.md)）
+Apple Silicon の macOS 26 以降。上に挙げた nlink-jp のモジュールと [nlink-jp/mcp](https://github.com/nlink-jp/mcp)・[nlink-jp/mcptool](https://github.com/nlink-jp/mcptool) のほかに外部の依存はありません。MCP は nlink-jp/mcp を通して新旧両方の時代を話します。2026-07-28 版（`server/discover` で探るクライアント）と、それより前の `initialize` の握手（2025-11-25・2025-06-18・2024-11-05）です。クライアントが取り消した描画は、何も書きません。パイプで流し込んだ要求には、入力の終わりで終了する前にすべて答えます。（[ADR-0001](docs/ja/adr/0001-mcp-through-nlink-jp-mcp.ja.md)）
+
+ツールの作法は nlink-jp/mcptool に載っています。どちらのツールも、宣言していない引数（名前は大文字小文字まで一致）や型の誤りを、走る前に断ります。誤りは `details.argument` で引数の名前を挙げます。必須の引数を省いたときは `missing_argument`、空や形の誤りは `invalid_arguments` です。`get_usage` は平文で答えます。（[ADR-0002](docs/ja/adr/0002-tool-conventions-through-mcptool.ja.md)）
 
 ## ビルド
 

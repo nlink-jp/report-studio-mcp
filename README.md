@@ -179,13 +179,21 @@ with its table.
 ## Requirements
 
 macOS 26 or later on Apple Silicon. No third-party dependencies beyond the
-nlink-jp modules named above and [nlink-jp/mcp](https://github.com/nlink-jp/mcp),
+nlink-jp modules named above, [nlink-jp/mcp](https://github.com/nlink-jp/mcp) and
+[nlink-jp/mcptool](https://github.com/nlink-jp/mcptool),
 through which the server speaks both eras of the MCP protocol: the 2026-07-28
 revision (clients that probe with `server/discover`) and the earlier
 `initialize` handshake (2025-11-25, 2025-06-18, 2024-11-05). A render the
 client cancels writes nothing. Requests piped in are all answered before the
 server exits at end of input.
 ([ADR-0001](docs/en/adr/0001-mcp-through-nlink-jp-mcp.md))
+
+The tool conventions are nlink-jp/mcptool's: both tools refuse an argument
+they do not declare (names match exactly, case included) or of the wrong
+type before they run, and the error names the argument in
+`details.argument` — `missing_argument` when a required one was left out,
+`invalid_arguments` when it is empty or malformed. `get_usage` answers in
+plain text. ([ADR-0002](docs/en/adr/0002-tool-conventions-through-mcptool.md))
 
 ## Build
 

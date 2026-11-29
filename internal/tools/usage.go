@@ -107,8 +107,10 @@ LIMITS
 ERRORS  (code — meaning — what to do)
   work_dir_required / work_dir_invalid / work_dir_not_found / work_dir_not_writable /
   work_dir_denied — the work directory cannot be used — pass an absolute directory you own.
-  invalid_arguments — an argument is malformed or unknown — fix it as the message says.
-  missing_argument — source is missing — pass the manuscript path.
+  invalid_arguments — an argument is unknown (names match exactly, case included), of the
+  wrong type, empty or malformed; details.argument names it — fix it as the message says.
+  missing_argument — a required argument (work_dir aside: workspace_id, source) was left out
+  or null; details.argument names it — pass it.
   file_not_found — the manuscript or an image is not there — check the path (relative to
   work_dir for source, to the manuscript for images).
   path_not_allowed — a path leaves work_dir, is a protected place, has a second name (a hard
@@ -119,6 +121,8 @@ ERRORS  (code — meaning — what to do)
   line — fix the JSON as the message says.
   limit_exceeded — over a limit (details.limit, details.max; "time" when the call would
   outlast its 45 s) — split or shrink the content.
+  internal_error — the server could not encode its result, or failed in a way nothing
+  classified — report it to the operator with the manuscript.
   (a JSON-RPC error -32603 instead of a result) — the server failed unexpectedly on this
   input and is still running — report it to the operator with the manuscript.
   workspace_failed — a file under work_dir could not be read or written, or the typesetter

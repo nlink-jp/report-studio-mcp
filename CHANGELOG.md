@@ -6,6 +6,45 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **The MCP tools run on the organization's tool-conventions module,
+  nlink-jp/mcptool** (ADR-0002, organization ADR-031): arguments are decoded
+  before a tool runs, the server is run by mcptool's `serve.Run`, stdout is
+  guarded by `serve.GuardStdout`, the work_dir resolver is mcptool's, and the
+  error type is mcptool's. What a client sees:
+  - **Argument errors name the argument** in `details.argument`.
+    `workspace_id` or `source` left out (or `null`) is `missing_argument`,
+    worded `missing required argument "…"`; an empty or whitespace-only
+    `source` is `invalid_arguments` (an empty one was `missing_argument`).
+  - An unknown name, a name in another case or a wrong type is worded
+    `unknown argument "…"` / `argument "…" must be …`.
+  - **`get_usage` answers in plain text** (it was a JSON string, quoted and
+    escaped), and its error table gains `internal_error`.
+  - `<`, `>` and `&` arrive unescaped in results and error texts. The values
+    are the same.
+  - With several problems in one call, the first one reported may change
+    (unknown → missing → type).
+  - The `work_dir_required` message is unchanged.
+
+### Fixed
+
+- A name in another case (`Source`, `Work_dir`) was accepted as the declared
+  one. It is refused as an unknown argument.
+- `get_usage` did not read its arguments and accepted unknown names.
+- A whitespace-only `source` was refused as `file_not_found`; it is
+  `invalid_arguments`, as an empty one.
+- An error with no code came back as plain text, and a result that could
+  not be encoded as a JSON-RPC error. Both are `internal_error`.
+- The stdout isolation did not hold the fork lock between duplicating stdout
+  and marking it close-on-exec, so an exec at that moment could hand the MCP
+  stream to a child. `serve.GuardStdout` does both under the lock.
+
+### Dependencies
+
+- `github.com/nlink-jp/mcptool` v0.1.6 is added; `github.com/nlink-jp/mcp`
+  becomes v0.4.0 (mcptool requires it).
+
 ## [0.4.0] - 2026-11-28
 
 ### Added

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"github.com/nlink-jp/mcptool/serve"
 	"io"
 	"os"
 	"os/exec"
@@ -116,10 +117,10 @@ func TestServeListsTools(t *testing.T) {
 // open (server-migration §2), and both are the ones registered. Before the
 // migration serve ran on context.Background() and no signal was handled.
 func TestASignalEndsTheServer(t *testing.T) {
-	orig := notifyContext
-	t.Cleanup(func() { notifyContext = orig })
+	orig := serve.NotifyContext
+	t.Cleanup(func() { serve.NotifyContext = orig })
 	var registered []os.Signal
-	notifyContext = func(parent context.Context, sigs ...os.Signal) (context.Context, context.CancelFunc) {
+	serve.NotifyContext = func(parent context.Context, sigs ...os.Signal) (context.Context, context.CancelFunc) {
 		registered = sigs
 		ctx, cancel := context.WithCancel(parent)
 		go func() { time.Sleep(100 * time.Millisecond); cancel() }() // the signal arrives
@@ -150,7 +151,7 @@ func TestASignalEndsTheServer(t *testing.T) {
 // hold only what went through the private one.
 func TestIsolatedStdoutCarriesOnlyTheStream(t *testing.T) {
 	if os.Getenv("RSM_ISOLATION_CHILD") == "1" {
-		f, err := isolateStdout()
+		f, err := guardStdout()
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(3)

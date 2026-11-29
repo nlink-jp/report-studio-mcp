@@ -17,6 +17,7 @@ package tools
 //     is paired with its table by the same rule the typesetters use.
 
 import (
+	"context"
 	"encoding/json"
 	"io/fs"
 	"os"
@@ -25,11 +26,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/nlink-jp/mcp/client"
+	"github.com/nlink-jp/mcptool"
+	"github.com/nlink-jp/mcptool/tooltest"
+
 	"github.com/nlink-jp/report-studio-mcp/internal/markdown"
-	"github.com/nlink-jp/report-studio-mcp/internal/mcpserver"
 	"github.com/nlink-jp/report-studio-mcp/internal/placement"
 	"github.com/nlink-jp/report-studio-mcp/internal/theme"
-	"github.com/nlink-jp/report-studio-mcp/internal/workdir"
 )
 
 // skillDir is the skill at the repository root, where the organization's
@@ -59,15 +62,31 @@ func readSkill(t *testing.T) string {
 	return string(b) + "\n" + strings.Join(more, "\n")
 }
 
-func registeredTools(t *testing.T) []mcpserver.Tool {
+// registeredTools drives a real tools/list through a server RegisterAll
+// populated, so what is checked is what a client is shown.
+func registeredTools(t *testing.T) []client.Tool {
 	t.Helper()
-	srv := mcpserver.New("report-studio-mcp", "test", nil, nil)
-	RegisterAll(srv, workdir.Resolver{})
-	tools := srv.Tools()
-	if len(tools) == 0 {
+	cl := tooltest.Open(t, testServer)
+	list, err := cl.ListTools(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list.Tools) == 0 {
 		t.Fatal("no tools are registered")
 	}
-	return tools
+	return list.Tools
+}
+
+// testServer is the production registry.
+func testServer(t testing.TB) *mcptool.Server {
+	ms, err := mcptool.New(mcptool.Info{Name: "report-studio-mcp", Version: "test", Instructions: Instructions}, mcptool.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := RegisterAll(ms, testResolver()); err != nil {
+		t.Fatal(err)
+	}
+	return ms
 }
 
 func TestSkillFrontmatter(t *testing.T) {

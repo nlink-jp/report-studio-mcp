@@ -6,9 +6,12 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/nlink-jp/mcptool"
+	"github.com/nlink-jp/mcptool/workdir"
+	pgwd "github.com/nlink-jp/pathguard/workdir"
+
 	"github.com/nlink-jp/report-studio-mcp/internal/fsio"
 	"github.com/nlink-jp/report-studio-mcp/internal/toolerr"
-	"github.com/nlink-jp/report-studio-mcp/internal/workdir"
 )
 
 // With the real pathguard floor behind the workdir adapter, a credential file
@@ -30,7 +33,7 @@ func TestRealFloorRefusesCredentials(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	d, err := fsio.Open(home, workdir.NewResolverFor(), 1<<20)
+	d, err := fsio.Open(home, workdir.New(pgwd.Options{}), 1<<20)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,13 +41,13 @@ func TestRealFloorRefusesCredentials(t *testing.T) {
 
 	for _, rel := range []string{".ssh/id_rsa", "chart.png"} {
 		_, err := d.ReadFile(rel, 1<<10)
-		var te *toolerr.Error
+		var te *mcptool.Error
 		if !errors.As(err, &te) || te.Code != toolerr.CodePathNotAllowed {
 			t.Errorf("ReadFile(%q) = %v, want path_not_allowed", rel, err)
 		}
 	}
 	_, err = d.WriteFile(".ssh/report.pdf", []byte("x"))
-	var te *toolerr.Error
+	var te *mcptool.Error
 	if !errors.As(err, &te) || te.Code != toolerr.CodePathNotAllowed {
 		t.Errorf("WriteFile(.ssh/report.pdf) = %v, want path_not_allowed", err)
 	}

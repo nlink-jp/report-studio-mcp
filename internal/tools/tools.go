@@ -7,9 +7,10 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/nlink-jp/mcptool"
+	"github.com/nlink-jp/mcptool/workdir"
+
 	"github.com/nlink-jp/report-studio-mcp/internal/config"
-	"github.com/nlink-jp/report-studio-mcp/internal/mcpserver"
-	"github.com/nlink-jp/report-studio-mcp/internal/workdir"
 )
 
 // Instructions is the hint initialize hands the client's model before any
@@ -20,23 +21,21 @@ const Instructions = "report-studio-mcp typesets a Markdown report manuscript in
 	"the outputs are written to <work_dir>/<workspace_id>/out/ and returned as paths. Call get_usage first for the full reference."
 
 // RegisterAll registers every implemented tool on the server.
-func RegisterAll(s *mcpserver.Server, resolver workdir.Resolver) {
-	s.RegisterTool(mcpserver.Tool{
+func RegisterAll(ms *mcptool.Server, resolver workdir.Resolver) error {
+	if err := mcptool.AddNoArgs(ms, mcptool.Tool{
 		Name:        "get_usage",
 		Description: "Returns the full reference for this server: the manuscript format, chart JSON, profiles, limits, and the error and warning table with recovery.",
 		InputSchema: json.RawMessage(`{"type":"object","properties":{},"additionalProperties":false}`),
-	}, func(context.Context, json.RawMessage) (any, error) { return usageWithConfig(config.Paths()), nil })
+	}, func(context.Context) (any, error) { return mcptool.Text(usageWithConfig(config.Paths())), nil }); err != nil {
+		return err
+	}
 	r := renderer{resolver: resolver, configPaths: config.Paths()}
-	s.RegisterTool(mcpserver.Tool{
+	return mcptool.Add(ms, mcptool.Tool{
 		Name: "render",
 		Description: "Typesets a Markdown manuscript file under work_dir into a PDF and a Word document at <work_dir>/<workspace_id>/out/<source path>.pdf/.docx. " +
 			"Returns the output paths, the page count and warnings with manuscript line numbers. Errors only when the output would be wrong.",
 		InputSchema: json.RawMessage(renderSchema),
 	}, r.render)
-}
-
-func getUsage(context.Context, json.RawMessage) (any, error) {
-	return usageWithConfig(nil), nil
 }
 
 // usageWithConfig is the reference followed by what this machine's

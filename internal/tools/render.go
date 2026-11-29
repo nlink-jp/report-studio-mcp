@@ -3,15 +3,16 @@ package tools
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/nlink-jp/mcptool"
+	"github.com/nlink-jp/mcptool/workdir"
 
 	"github.com/nlink-jp/report-studio-mcp/internal/assets"
 	"github.com/nlink-jp/report-studio-mcp/internal/chart"
@@ -22,7 +23,6 @@ import (
 	"github.com/nlink-jp/report-studio-mcp/internal/pdf"
 	"github.com/nlink-jp/report-studio-mcp/internal/theme"
 	"github.com/nlink-jp/report-studio-mcp/internal/toolerr"
-	"github.com/nlink-jp/report-studio-mcp/internal/workdir"
 )
 
 type renderArgs struct {
@@ -84,39 +84,22 @@ type renderer struct {
 	afterFormat func(format string)
 }
 
-func decodeArgs(raw json.RawMessage, v any) error {
-	if len(raw) == 0 {
-		raw = json.RawMessage("{}")
-	}
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(v); err != nil {
-		return toolerr.Newf(toolerr.CodeInvalidArguments, "invalid arguments: %v", err)
-	}
-	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		return toolerr.New(toolerr.CodeInvalidArguments, "invalid arguments: trailing data")
-	}
-	return nil
-}
-
-func (r renderer) render(ctx context.Context, raw json.RawMessage) (any, error) {
-	var a renderArgs
-	if err := decodeArgs(raw, &a); err != nil {
-		return nil, err
-	}
+func (r renderer) render(ctx context.Context, a renderArgs) (any, error) {
 	dir, err := r.resolver.Resolve(ctx, a.WorkDir)
 	if err != nil {
 		return nil, err
 	}
 	if !workspaceName.MatchString(a.WorkspaceID) || a.WorkspaceID == "." || a.WorkspaceID == ".." {
-		return nil, toolerr.Newf(toolerr.CodeInvalidArguments,
-			"workspace_id %q is not a name: use 1-64 letters, digits, '.', '_' or '-'", a.WorkspaceID)
+		return nil, mcptool.Errorf(toolerr.CodeInvalidArguments,
+			"workspace_id %q is not a name: use 1-64 letters, digits, '.', '_' or '-'", a.WorkspaceID).With("argument", "workspace_id")
 	}
 	if err := r.resolver.CheckBeneath(filepath.Join(dir, a.WorkspaceID)); err != nil {
 		return nil, err
 	}
-	if a.Source == "" {
-		return nil, toolerr.New(toolerr.CodeMissingArgument, "source is required: the manuscript's path relative to work_dir")
+	// Left out, source is mcptool's missing_argument; present but empty or
+	// whitespace only, it names no file.
+	if strings.TrimSpace(a.Source) == "" {
+		return nil, mcptool.NewError(toolerr.CodeInvalidArguments, "source is required: the manuscript's path relative to work_dir").With("argument", "source")
 	}
 	formats, err := checkFormats(a.Formats)
 	if err != nil {
@@ -125,7 +108,7 @@ func (r renderer) render(ctx context.Context, raw json.RawMessage) (any, error) 
 	maxWarn := defaultMaxWarnings
 	if a.MaxWarnings != nil {
 		if *a.MaxWarnings < 0 {
-			return nil, toolerr.New(toolerr.CodeInvalidArguments, "max_warnings must be 0 or more")
+			return nil, mcptool.NewError(toolerr.CodeInvalidArguments, "max_warnings must be 0 or more").With("argument", "max_warnings")
 		}
 		maxWarn = *a.MaxWarnings
 	}
@@ -156,7 +139,7 @@ func (r renderer) render(ctx context.Context, raw json.RawMessage) (any, error) 
 
 	_, cfg, err := config.Load(r.configPaths)
 	if err != nil {
-		return nil, toolerr.Newf("config_invalid", "the configuration cannot be used: %v", err)
+		return nil, mcptool.Errorf("config_invalid", "the configuration cannot be used: %v", err)
 	}
 	profile := a.Profile
 	if profile == "" {
@@ -164,7 +147,7 @@ func (r renderer) render(ctx context.Context, raw json.RawMessage) (any, error) 
 	}
 	th, err := cfg.Theme(profile)
 	if err != nil {
-		return nil, toolerr.New("profile_unknown", err.Error()).
+		return nil, mcptool.NewError("profile_unknown", err.Error()).
 			WithDetails(map[string]any{"profile": profile, "available": cfg.Names()})
 	}
 	var extra []markdown.Warning
@@ -205,7 +188,7 @@ func (r renderer) render(ctx context.Context, raw json.RawMessage) (any, error) 
 	}
 	ctdoc, err := pdf.NewDoc(nil)
 	if err != nil {
-		return nil, toolerr.Newf(toolerr.CodeWorkspaceFailed, "cannot start typesetting: %v", err)
+		return nil, mcptool.Errorf(toolerr.CodeWorkspaceFailed, "cannot start typesetting: %v", err)
 	}
 	defer ctdoc.Close()
 	deadline := time.Now().Add(renderTimeBudget)
@@ -296,7 +279,7 @@ func checkFormats(fs []string) ([]string, error) {
 		switch f {
 		case "pdf", "docx":
 		default:
-			return nil, toolerr.Newf(toolerr.CodeInvalidArguments, "unknown format %q: use \"pdf\" or \"docx\"", f)
+			return nil, mcptool.Errorf(toolerr.CodeInvalidArguments, "unknown format %q: use \"pdf\" or \"docx\"", f).With("argument", "formats")
 		}
 		if !seen[f] {
 			seen[f] = true
@@ -312,7 +295,7 @@ func checkFormats(fs []string) ([]string, error) {
 func (r renderer) readLogo(path string) (pdf.Picture, error) {
 	// Named by base name only: the operator's path holds their user name.
 	fail := func(format string, a ...any) error {
-		return toolerr.Newf("logo_invalid", "the configured logo %s "+format, append([]any{filepath.Base(path)}, a...)...)
+		return mcptool.Errorf("logo_invalid", "the configured logo %s "+format, append([]any{filepath.Base(path)}, a...)...)
 	}
 	data, err := fsio.ReadOutside(path, maxImageBytes, r.resolver)
 	if err != nil {
@@ -396,14 +379,14 @@ func checkTables(doc *markdown.Document) error {
 }
 
 func tableLimit(line int, msg string) error {
-	return toolerr.New(toolerr.CodeLimitExceeded, msg).WithDetails(map[string]any{"limit": "table", "line": line})
+	return mcptool.NewError(toolerr.CodeLimitExceeded, msg).WithDetails(map[string]any{"limit": "table", "line": line})
 }
 
 // stopError carries a typesetter stop onto toolerr with its line.
 func stopError(err error) error {
 	var e *pdf.Error
 	if !errors.As(err, &e) {
-		return toolerr.Newf(toolerr.CodeWorkspaceFailed, "cannot typeset: %v", err)
+		return mcptool.Errorf(toolerr.CodeWorkspaceFailed, "cannot typeset: %v", err)
 	}
 	details := map[string]any{}
 	for k, v := range e.Details {
@@ -412,7 +395,7 @@ func stopError(err error) error {
 	if e.Line > 0 {
 		details["line"] = e.Line
 	}
-	te := toolerr.New(e.Code, e.Error())
+	te := mcptool.NewError(e.Code, e.Error())
 	if len(details) > 0 {
 		te = te.WithDetails(details)
 	}

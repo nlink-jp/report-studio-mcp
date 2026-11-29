@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nlink-jp/mcptool"
+
 	"github.com/nlink-jp/report-studio-mcp/internal/toolerr"
 )
 
@@ -61,7 +63,7 @@ func write(t *testing.T, path, body string) {
 
 func wantCode(t *testing.T, err error, code, reason string) {
 	t.Helper()
-	var te *toolerr.Error
+	var te *mcptool.Error
 	if !errors.As(err, &te) {
 		t.Fatalf("error %v is not a toolerr", err)
 	}

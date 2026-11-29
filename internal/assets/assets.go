@@ -21,6 +21,7 @@ import (
 	"path"
 	"strings"
 
+	"github.com/nlink-jp/mcptool"
 	mr "github.com/nlink-jp/mermaid-render"
 	"github.com/nlink-jp/mermaid-render/raster"
 
@@ -100,7 +101,7 @@ func (a *Assets) Image(dest string, line int) (pdf.Picture, error) {
 	}
 	data, err := a.dir.ReadFile(rel, a.lim.ImageBytes)
 	if err != nil {
-		var te *toolerr.Error
+		var te *mcptool.Error
 		if errors.As(err, &te) {
 			return pdf.Picture{}, stopErr(te.Code, te.Message, te.Details)
 		}
