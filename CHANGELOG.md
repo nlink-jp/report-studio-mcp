@@ -24,7 +24,8 @@ All notable changes to this project are documented here. The format follows
   - `<`, `>` and `&` arrive unescaped in results and error texts. The values
     are the same.
   - With several problems in one call, the first one reported may change
-    (unknown → missing → type).
+    (unknown → missing → type); a required argument left out is reported
+    before a missing work directory.
   - The `work_dir_required` message is unchanged.
 
 ### Fixed
@@ -36,6 +37,10 @@ All notable changes to this project are documented here. The format follows
   `invalid_arguments`, as an empty one.
 - An error with no code came back as plain text, and a result that could
   not be encoded as a JSON-RPC error. Both are `internal_error`.
+- With no home directory, the server protected none of its own
+  configuration directories, so `$XDG_CONFIG_HOME/report-studio-mcp` could be
+  the work directory and its `config.toml` rendered as a manuscript. It is
+  protected on its own.
 - The stdout isolation did not hold the fork lock between duplicating stdout
   and marking it close-on-exec, so an exec at that moment could hand the MCP
   stream to a child. `serve.GuardStdout` does both under the lock.

@@ -99,7 +99,8 @@ each package among the siblings, compared per package with
 On 2026-11-29 (ADR-0002) `mcpserver`, `transport` and `workdir` were removed
 and the tools moved onto nlink-jp/mcptool: arguments are decoded before a
 tool runs (an unknown name, another case, a wrong type and a required
-argument left out never reach `render`), the resolver is `mcptool/workdir`,
+argument left out never reach `render` — `work_dir` aside, which `render`
+resolves from the argument or `_meta`), the resolver is `mcptool/workdir`,
 stdout is guarded by `serve.GuardStdout`, and `get_usage` is plain text.
 Tests call `render` through a served tool (`call`) and contract tests use the
 real `tools/list`.

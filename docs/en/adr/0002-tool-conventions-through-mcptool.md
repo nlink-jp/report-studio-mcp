@@ -60,7 +60,7 @@ Follow mcptool's migration policy (`docs/en/migration.md`, up to v0.1.6). The it
    - `tooltest.ProbeMatrix` and `tooltest.SchemaContract` (`render` is a tool that returns paths) run against the real tool table.
    - Both tools refuse an unknown name and a name in another case, by name.
    - A call naming work_dir only in `_meta` renders there; with neither, `work_dir_required` carries this server's sentence.
-   - So is that `get_usage` answers in plain text and that its error table names mcptool's codes (`invalid_arguments`, `missing_argument`, `internal_error`).
+   - `get_usage` is checked to answer in plain text, and its error table to name mcptool's codes (`invalid_arguments`, `missing_argument`, `internal_error`).
    - `serve` sets no `Workers` or `QueueDepth` (AST), and mcptool's warnings reach stderr.
    - `TestIsolatedStdoutCarriesOnlyTheStream` checks the same in a child process, through `guardStdout`.
    - Before and after are compared with `mcpsnap` v0.1.6 (before: v0.4.0; after: the `dist/` binary; both with HOME cut off).
@@ -74,7 +74,7 @@ Follow mcptool's migration policy (`docs/en/migration.md`, up to v0.1.6). The it
 - `get_usage` answers in plain text. Until now it was a JSON string (quoted, newlines escaped as `\n`).
 - `<`, `>` and `&` arrive unescaped: as they are, not as `\u003c`, `\u003e`, `\u0026`. The values are the same. This touches results (warning texts, `raw_html` naming the manuscript's HTML, for one) and error texts.
 - A result that cannot be encoded is an `internal_error` result instead of a JSON-RPC error; an error with no code is `internal_error` JSON instead of plain text. `get_usage`'s error table gains an `internal_error` row, and its `invalid_arguments` and `missing_argument` rows follow the new behaviour.
-- With several problems in one call, the first one reported may change (unknown → missing → type).
+- With several problems in one call, the first one reported may change (unknown → missing → type). A required argument left out is now reported before a missing work directory: `{"workspace_id": "ws"}` (no `work_dir`, no `source`) is `missing_argument` for `source`, where it was `work_dir_required`.
 
 The differences `mcpsnap` showed are the argument errors' `details.argument` and `get_usage` refusing an unknown argument, and nothing else. The instructions and the tools' descriptions and schemas are unchanged.
 
@@ -86,6 +86,7 @@ These changes are one commit: all of them follow from replacing the shell with m
 - `get_usage` did not read its arguments and accepted unknown names. With `AddNoArgs`, mcptool refuses them.
 - A whitespace-only `source` passed the empty check and was refused as `file_not_found`. It is refused as empty, `invalid_arguments`.
 - An error with no code came back as plain text, and a result that could not be encoded as a JSON-RPC error. Both are `internal_error`.
+- When the home directory could not be determined, `ownPlaces` returned no place at all, so `$XDG_CONFIG_HOME/report-studio-mcp` — where `config.Paths` still reads the configuration — was not protected: it could be the work directory, and `config.toml` rendered as a manuscript. Each place now stands on its own, and a test holds the server's resolver to refusing the configuration directory (found by this migration's verification; present before it).
 - `isolateStdout` did not hold the fork lock between duplicating stdout and marking the duplicate close-on-exec, so an exec running at the same moment could hand the MCP stream to a child. `serve.GuardStdout` does both under the lock.
 
 ## Consequences
