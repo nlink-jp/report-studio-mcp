@@ -266,7 +266,7 @@ func TestRenderErrors(t *testing.T) {
 	// A chart error without a position names the block's opening fence.
 	_, err := call(t, base("source", "chart.md"))
 	var te *mcptool.Error
-	if errors.As(err, &te) && fmt.Sprint(te.Details["line"]) != "3" {
+	if !errors.As(err, &te) || fmt.Sprint(te.Details["line"]) != "3" {
 		t.Errorf("chart error details %v, want line 3", te.Details)
 	}
 }
@@ -492,5 +492,46 @@ func TestDocxCarriesThePageBreakSettings(t *testing.T) {
 	// with 2 x 4.05 pt of margin that is at least 1475 twips.
 	if last < 1475 {
 		t.Errorf("number column %d twips is narrower than the number", last)
+	}
+}
+
+// The refusals render makes before typesetting, answered whole: code,
+// message and details, through the served tool (ADR-0002).
+func TestRenderRefusalsAreAnsweredWhole(t *testing.T) {
+	dir := workDir(t)
+	put(t, dir, "r.md", []byte("# x\n"))
+	for _, c := range []struct {
+		args map[string]any
+		want string
+	}{
+		{map[string]any{"work_dir": dir, "source": "r.md"}, `{"code":"missing_argument","message":"missing required argument \"workspace_id\"","details":{"argument":"workspace_id"}}`},
+		{map[string]any{"work_dir": dir, "workspace_id": "ws"}, `{"code":"missing_argument","message":"missing required argument \"source\"","details":{"argument":"source"}}`},
+		{map[string]any{"workspace_id": "ws"}, `{"code":"missing_argument","message":"missing required argument \"source\"","details":{"argument":"source"}}`},
+		{map[string]any{"work_dir": dir, "workspace_id": "../x", "source": "r.md"}, `{"code":"invalid_arguments","message":"workspace_id \"../x\" is not a name: use 1-64 letters, digits, '.', '_' or '-'","details":{"argument":"workspace_id"}}`},
+		{map[string]any{"work_dir": dir, "workspace_id": "ws", "source": " "}, `{"code":"invalid_arguments","message":"source is required: the manuscript's path relative to work_dir","details":{"argument":"source"}}`},
+		{map[string]any{"work_dir": dir, "workspace_id": "ws", "source": "r.md", "formats": []string{"html"}}, `{"code":"invalid_arguments","message":"unknown format \"html\": use \"pdf\" or \"docx\"","details":{"argument":"formats"}}`},
+		{map[string]any{"work_dir": dir, "workspace_id": "ws", "source": "r.md", "max_warnings": -1}, `{"code":"invalid_arguments","message":"max_warnings must be 0 or more","details":{"argument":"max_warnings"}}`},
+	} {
+		_, err := call(t, c.args)
+		var te *mcptool.Error
+		if !errors.As(err, &te) {
+			t.Errorf("%v: no tool error: %v", c.args, err)
+			continue
+		}
+		got, _ := json.Marshal(te)
+		if string(got) != c.want {
+			t.Errorf("%v:\n got %s\nwant %s", c.args, got, c.want)
+		}
+	}
+}
+
+// An optional argument given as null means its default, as encoding/json did.
+func TestNullOptionalArgumentsMeanTheDefault(t *testing.T) {
+	dir := workDir(t)
+	put(t, dir, "r.md", []byte("# x\n"))
+	res, err := call(t, map[string]any{"work_dir": dir, "workspace_id": "ws", "source": "r.md",
+		"formats": nil, "max_warnings": nil, "profile": nil})
+	if err != nil || len(res.Outputs) != 2 {
+		t.Errorf("null optionals: %+v, %v", res, err)
 	}
 }

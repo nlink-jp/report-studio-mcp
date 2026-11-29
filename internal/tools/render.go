@@ -382,7 +382,7 @@ func tableLimit(line int, msg string) error {
 	return mcptool.NewError(toolerr.CodeLimitExceeded, msg).WithDetails(map[string]any{"limit": "table", "line": line})
 }
 
-// stopError carries a typesetter stop onto toolerr with its line.
+// stopError carries a typesetter stop onto a tool error with its line.
 func stopError(err error) error {
 	var e *pdf.Error
 	if !errors.As(err, &e) {

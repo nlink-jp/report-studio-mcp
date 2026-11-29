@@ -65,7 +65,7 @@ func wantCode(t *testing.T, err error, code, reason string) {
 	t.Helper()
 	var te *mcptool.Error
 	if !errors.As(err, &te) {
-		t.Fatalf("error %v is not a toolerr", err)
+		t.Fatalf("error %v is not a tool error", err)
 	}
 	if te.Code != code {
 		t.Fatalf("code = %q, want %q (%v)", te.Code, code, err)
