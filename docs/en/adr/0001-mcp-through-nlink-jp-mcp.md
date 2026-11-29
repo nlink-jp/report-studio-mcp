@@ -24,7 +24,7 @@ are all dual-era.
 Follow the common policy (nlink-jp/mcp's `docs/en/server-migration.md`, v0.3.0), with these items for this
 repository:
 
-1. **The shape seen from outside stays (policy §2).** `mcpserver.New(name, version, transport, logger)`,
+1. **The shape seen from outside stays (policy §2).** *(Replaced by ADR-0002, 2026-11-29: `internal/mcpserver` and `internal/transport` are gone; the tools register on nlink-jp/mcptool.)* `mcpserver.New(name, version, transport, logger)`,
    `RegisterTool`, `Tools`, `SetInstructions`, `RequestMeta`, `WithRequestMeta`, `RawResult` and `ContentBlock` stay;
    nothing is added. `Serve(ctx)` calls `AddTool` in registration order, then `ToolServer.Serve`. A handler's value
    becomes the same content as before (a `RawResult` verbatim, any other value one JSON text block, a
@@ -34,7 +34,7 @@ repository:
    row in `get_usage` go; the usage text names the -32603 in its place. The typesetter's own `panic(stop{...})`
    inside `pdf.Layout` is unaffected: it is recovered there.
 3. **Transport (policy §2)**: `transport.NewStdioTransport(in, out)` stays as the holder of the two streams (`In`,
-   `Out`); its 1 MiB `bufio.Scanner` and read/write code go. The fd-level isolation of stdout (`isolateStdout`) is
+   `Out`); its 1 MiB `bufio.Scanner` and read/write code go. The fd-level isolation of stdout (`isolateStdout`; mcptool's `serve.GuardStdout` since ADR-0002) is
    untouched: the module writes to the private descriptor it is handed. `internal/jsonrpc` goes.
 4. **Options (policy §2)**: `Workers` 1 (calls were served one at a time), `QueueDepth` 256; the logger is the one
    `cmd` builds on stderr.
@@ -67,7 +67,7 @@ repository:
 ## Consequences
 
 - Modern-only clients reach it too; legacy clients are answered as before.
-- Tests run through the module's `client` (`internal/mcpserver`, `cmd`); a test against the three probe clients and
+- Tests run through the module's `client` (`internal/mcpserver`, `cmd`; since ADR-0002, mcptool's `tooltest`); a test against the three probe clients and
   a signal test were added. The e2e test opens the built binary with the module's client and still fails on any
   stdout line that is not JSON-RPC.
 
@@ -75,7 +75,7 @@ repository:
 
 | Alternative | Why not |
 |---|---|
-| Drop `mcpserver` and register the tools on the module directly | Every tool's and test's registration would change; the thin layer leaves the tools unchanged |
+| Drop `mcpserver` and register the tools on the module directly | Every tool's and test's registration would change; the thin layer leaves the tools unchanged (ADR-0002 later did this, on nlink-jp/mcptool) |
 | Keep `internal_error` for a recovered panic | Policy §3 leaves panics to the module, whose answer every migrated server shares |
 | Make typesetting itself stop on cancellation | `pdf.Layout` and the .docx writer would take a ctx through every stage; a cancelled render already writes nothing, and the 45 s budget bounds the rest |
 

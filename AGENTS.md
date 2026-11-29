@@ -51,12 +51,9 @@ line tools.
 
 ```
 main.go                  calls cmd.Execute()
-cmd/root.go              stdlib argument handling: serve (default), version, --version
-internal/transport       holds stdin/stdout (framing is nlink-jp/mcp's)
-internal/mcpserver       thin layer over nlink-jp/mcp's server.ToolServer (both MCP eras; ADR-0001):
-                         tool registration, instructions, request _meta, RawResult
-internal/toolerr         structured tool errors {code, message, details}
-internal/workdir         work_dir resolution and refusals (adapter over pathguard)
+cmd/root.go              stdlib argument handling: serve (default), version, --version; newServer
+                         (mcptool.New, the work_dir resolver), serve.Run, serve.GuardStdout (ADR-0002)
+internal/toolerr         the error codes only; the error is mcptool's {code, message, details} (ADR-0002)
 internal/chart           ```chart JSON → strict validation → figure (shapes + text in points, output-independent);
                          marks and palette from the org data-viz method, scaled for print; text measured via an
                          injected Measurer (Core Text in the PDF side, a fixed advance in tests)
@@ -99,6 +96,14 @@ each package among the siblings, compared per package with
 | `toolerr` | 2026-09-22 | browser-specific codes removed; tests rewritten to the remaining codes |
 | `workdir` | 2026-09-22 | comments; the protected-place test uses the server's own config directory |
 
+On 2026-11-29 (ADR-0002) `mcpserver`, `transport` and `workdir` were removed
+and the tools moved onto nlink-jp/mcptool: arguments are decoded before a
+tool runs (an unknown name, another case, a wrong type and a required
+argument left out never reach `render`), the resolver is `mcptool/workdir`,
+stdout is guarded by `serve.GuardStdout`, and `get_usage` is plain text.
+Tests call `render` through a served tool (`call`) and contract tests use the
+real `tools/list`.
+
 On 2026-11-28 `jsonrpc` was removed and `mcpserver` and `transport` became a
 thin layer over nlink-jp/mcp (ADR-0001): the protocol, both eras, is the
 module's. Tests open the server with the module's `client`; a panic in a call
@@ -108,7 +113,7 @@ nothing: every output is produced before any is written, and the ctx is
 checked before typesetting and before the writes — typesetting itself does
 not look at ctx and runs to its own 45 s budget.
 
-When a sibling fixes one of these packages, port the fix here too.
+Of these, only `toolerr` (its codes) is left; the conventions are nlink-jp/mcptool's, where a fix is made once (ADR-0002).
 
 ### The bundled skill
 

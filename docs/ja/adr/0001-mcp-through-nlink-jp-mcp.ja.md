@@ -22,7 +22,7 @@ ADR-030 §7）は asn-lookup の ADR-0001 にある。Claude Code 2.1.311・gem-
 
 共通の方針（nlink-jp/mcp の `docs/ja/server-migration.ja.md`、v0.3.0）に従う。このリポに当てはまる項目は次のとおり。
 
-1. **外から見える形は変えない（方針 §2）。** `mcpserver.New(name, version, transport, logger)`・`RegisterTool`・
+1. **外から見える形は変えない（方針 §2）。** *（ADR-0002 で置き換えた、2026-11-29: `internal/mcpserver`・`internal/transport` は消え、ツールは nlink-jp/mcptool に登録する。）* `mcpserver.New(name, version, transport, logger)`・`RegisterTool`・
    `Tools`・`SetInstructions`・`RequestMeta`・`WithRequestMeta`・`RawResult`・`ContentBlock` を残し、足すものは
    無い。`Serve(ctx)` は、登録順に `AddTool` してから `ToolServer.Serve` を呼ぶ。ハンドラの値は、これまでと同じ形の
    結果に写す（`RawResult` はそのまま、それ以外の値は JSON の text block 1 つ、`*toolerr.Error` はその JSON の
@@ -32,7 +32,7 @@ ADR-030 §7）は asn-lookup の ADR-0001 にある。Claude Code 2.1.311・gem-
    その符号と `get_usage` の行を外し、使い方の文には代わりに -32603 を書く。`pdf.Layout` の中の組版の
    `panic(stop{...})` は、そこで回収しているので変わらない。
 3. **transport（方針 §2）**: `transport.NewStdioTransport(in, out)` は、入出力の入れ物として残す（`In`・`Out`）。
-   1 MiB の `bufio.Scanner` と、読み書きの処理は消す。stdout をファイル記述子の水準で切り離す処理（`isolateStdout`）
+   1 MiB の `bufio.Scanner` と、読み書きの処理は消す。stdout をファイル記述子の水準で切り離す処理（`isolateStdout`。ADR-0002 からは mcptool の `serve.GuardStdout`）
    はそのまま。モジュールは、渡された専用の記述子に書く。`internal/jsonrpc` は消す。
 4. **選択肢（方針 §2）**: `Workers` は 1（呼び出しは 1 つずつ処理していた）、`QueueDepth` は 256。ログは、`cmd` が
    stderr に作る slog をそのまま渡す。
@@ -66,7 +66,7 @@ ADR-030 §7）は asn-lookup の ADR-0001 にある。Claude Code 2.1.311・gem-
 ## Consequences
 
 - 新方式専用のクライアントからもつながる。旧方式のクライアントには、これまでどおり答える。
-- 試験はモジュールの `client` で動かす（`internal/mcpserver`・`cmd`）。探りのクライアント 3 種の組み合わせと、信号の
+- 試験はモジュールの `client` で動かす（`internal/mcpserver`・`cmd`。ADR-0002 からは mcptool の `tooltest`）。探りのクライアント 3 種の組み合わせと、信号の
   試験を足した。e2e は、組んだバイナリをモジュールのクライアントで開き、JSON-RPC でない行が stdout に出たら、
   これまでどおり落ちる。
 
@@ -74,7 +74,7 @@ ADR-030 §7）は asn-lookup の ADR-0001 にある。Claude Code 2.1.311・gem-
 
 | 案 | 採らない理由 |
 |---|---|
-| `mcpserver` を消し、ツールを直接モジュールに登録する | ツールと試験の登録の形がすべて変わる。薄い層を残せば、ツールは変わらない |
+| `mcpserver` を消し、ツールを直接モジュールに登録する | ツールと試験の登録の形がすべて変わる。薄い層を残せば、ツールは変わらない（後に ADR-0002 が nlink-jp/mcptool の上でそうした） |
 | 回収した panic のために `internal_error` を残す | 方針 §3 は panic をモジュールに任せ、移行したサーバはみなその答えを共有する |
 | 組版そのものを取り消しで止める | `pdf.Layout` と .docx の書き出しの全段に ctx を通すことになる。取り消された描画はすでに何も書かず、残りは 45 秒の上限が押さえる |
 
