@@ -25,13 +25,13 @@ export MACOSX_DEPLOYMENT_TARGET := 26.0
 ## build: Build binary for this Mac → ./dist/report-studio-mcp
 build:
 	@mkdir -p $(BIN_DIR)
-	CGO_ENABLED=1 go build $(LDFLAGS) -o $(BIN_DIR)/$(BINARY) .
+	CGO_ENABLED=1 go build -trimpath $(LDFLAGS) -o $(BIN_DIR)/$(BINARY) .
 	@scripts/codesign-darwin.sh $(BIN_DIR)/$(BINARY) "$(CODESIGN_IDENTITY)"
 
 ## build-all: Release binary (darwin/arm64 only), codesigned
 build-all:
 	@mkdir -p $(BIN_DIR)
-	CGO_ENABLED=1 GOOS=darwin GOARCH=arm64 go build $(LDFLAGS) -o $(BIN_DIR)/$(BINARY)-darwin-arm64 .
+	CGO_ENABLED=1 GOOS=darwin GOARCH=arm64 go build -trimpath $(LDFLAGS) -o $(BIN_DIR)/$(BINARY)-darwin-arm64 .
 	@scripts/codesign-darwin.sh $(BIN_DIR)/$(BINARY)-darwin-arm64 "$(CODESIGN_IDENTITY)" "$(BINARY)"
 
 ## vuln: known vulnerabilities in the modules and the standard library this
@@ -79,6 +79,7 @@ verify-release: verify-skill-zip
 		fi; \
 		rm -rf "$$tmp"; \
 		exit $$rc
+	@scripts/verify-build-paths.py "$(BIN_DIR)" "$(VERSION)"
 	@echo "verify-release: OK ($(VERSION), notarized, unpacks, runs, reports its version)"
 
 ## test: Run all unit tests and the organization's skill validator
